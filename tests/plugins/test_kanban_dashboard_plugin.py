@@ -247,6 +247,46 @@ def test_dashboard_initial_board_uses_backend_current_when_unpinned():
     assert 'readSelectedBoard() || "default"' not in js
 
 
+def test_dashboard_exposes_agents_tab_and_fetches_agent_roster():
+    """Kelvin needs a first-class Agents tab, not just a hidden profile picker."""
+
+    repo_root = Path(__file__).resolve().parents[2]
+    bundle = repo_root / "plugins" / "kanban" / "dashboard" / "dist" / "index.js"
+    js = bundle.read_text()
+
+    assert 'id: "agents"' in js
+    assert 'label: "Agents"' in js
+    assert 'function AgentsPage' in js
+    assert '`${API}/agents`' in js
+    assert 'Operations view' in js
+    assert 'Directory view' in js
+
+
+def test_dashboard_kanban_columns_use_wrapping_grid_not_single_scroll_row():
+    """Kanban lifecycle columns should wrap into rows by screen width."""
+
+    repo_root = Path(__file__).resolve().parents[2]
+    css = (repo_root / "plugins" / "kanban" / "dashboard" / "dist" / "style.css").read_text()
+
+    assert ".hermes-kanban-columns" in css
+    assert "display: grid" in css
+    assert "repeat(auto-fit, minmax(" in css
+    assert "overflow-x: auto" not in css[css.index(".hermes-kanban-columns"):css.index(".hermes-kanban-column")]
+
+
+def test_dashboard_uses_kelvin_light_theme_tokens():
+    """Kanban/Agents plugin should force a bright, neat SaaS-style surface."""
+
+    repo_root = Path(__file__).resolve().parents[2]
+    css = (repo_root / "plugins" / "kanban" / "dashboard" / "dist" / "style.css").read_text()
+
+    assert "--kelvin-dashboard-bg" in css
+    assert "#f7f8fb" in css or "#f8fafc" in css
+    assert "font-family: Inter" in css
+    assert ".hermes-kanban-agent-card" in css
+    assert ".hermes-kanban-status-pill" in css
+
+
 # ---------------------------------------------------------------------------
 # GET /tasks/:id returns body + comments + events + links
 # ---------------------------------------------------------------------------
@@ -1131,6 +1171,61 @@ def test_config_reads_dashboard_kanban_section(tmp_path, monkeypatch, client):
 # ---------------------------------------------------------------------------
 # Runs surfacing (vulcan-artivus RFC feedback)
 # ---------------------------------------------------------------------------
+
+def test_agents_endpoint_combines_profiles_status_and_activity(client, kanban_home):
+    """Agents page needs a directory plus operations summary from real Kanban state."""
+
+    profiles_root = kanban_home / "profiles"
+    architect_dir = profiles_root / "architect"
+    architect_dir.mkdir(parents=True)
+    (architect_dir / "profile.yaml").write_text(
+        "description: Designs system architecture and reviews tradeoffs\n"
+        "description_auto: false\n"
+    )
+    (architect_dir / "skills" / "software-development" / "design").mkdir(parents=True)
+    (architect_dir / "skills" / "software-development" / "design" / "SKILL.md").write_text(
+        "---\nname: design\n---\n# Design\n"
+    )
+
+    done = client.post(
+        "/api/plugins/kanban/tasks",
+        json={"title": "write architecture", "assignee": "architect"},
+    ).json()["task"]
+    running = client.post(
+        "/api/plugins/kanban/tasks",
+        json={"title": "review dashboard", "assignee": "architect"},
+    ).json()["task"]
+    blocked = client.post(
+        "/api/plugins/kanban/tasks",
+        json={"title": "blocked deployment", "assignee": "default"},
+    ).json()["task"]
+
+    conn = kb.connect()
+    try:
+        kb.claim_task(conn, done["id"])
+        kb.complete_task(conn, done["id"], summary="Architecture completed")
+        kb.claim_task(conn, running["id"])
+        kb.block_task(conn, blocked["id"], reason="Waiting for Kelvin")
+    finally:
+        conn.close()
+
+    r = client.get("/api/plugins/kanban/agents")
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert set(data) >= {"agents", "summary", "activity"}
+    assert data["summary"]["total"] >= 2
+    assert data["summary"]["running"] >= 1
+    assert data["summary"]["blocked"] >= 1
+
+    architect = next(a for a in data["agents"] if a["name"] == "architect")
+    assert architect["role"] == "Designs system architecture and reviews tradeoffs"
+    assert architect["skill_count"] == 1
+    assert architect["status"] == "running"
+    assert architect["current_tasks"][0]["title"] == "review dashboard"
+    assert architect["completed_count"] == 1
+    assert any(item["title"] == "write architecture" for item in architect["recent_completed"])
+    assert any(item["agent"] == "architect" and item["kind"] == "completed" for item in data["activity"])
+
 
 def test_task_detail_includes_runs(client):
     """GET /tasks/:id carries a runs[] array with the attempt history."""

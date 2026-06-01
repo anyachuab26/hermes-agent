@@ -1902,6 +1902,116 @@ def get_assignees(board: Optional[str] = Query(None)):
 
 
 # ---------------------------------------------------------------------------
+# Agents roster (profile directory + live board activity)
+# ---------------------------------------------------------------------------
+
+def _profile_skill_names(profile_dir) -> list[str]:
+    """Return installed skill names for a profile without loading skill bodies."""
+    skills_dir = profile_dir / "skills"
+    if not skills_dir.is_dir():
+        return []
+    return sorted({
+        skill_md.parent.name
+        for skill_md in skills_dir.rglob("SKILL.md")
+    })
+
+
+@router.get("/agents")
+def get_agents(board: Optional[str] = Query(None)):
+    """Combine Hermes profiles with their current Kanban workload."""
+    board = _resolve_board(board)
+    try:
+        from hermes_cli import profiles as profiles_mod
+        profiles = profiles_mod.list_profiles()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"failed to list profiles: {exc}")
+
+    conn = _conn(board=board)
+    try:
+        tasks = kanban_db.list_tasks(conn, include_archived=False)
+        by_agent: dict[str, list[kanban_db.Task]] = {}
+        for task in tasks:
+            if task.assignee:
+                by_agent.setdefault(task.assignee, []).append(task)
+
+        profile_map = {p.name: p for p in profiles}
+        agent_names = sorted(set(profile_map) | set(by_agent))
+        agents = []
+        for name in agent_names:
+            profile = profile_map.get(name)
+            agent_tasks = by_agent.get(name, [])
+            counts: dict[str, int] = {}
+            for task in agent_tasks:
+                counts[task.status] = counts.get(task.status, 0) + 1
+            current = [
+                task for task in agent_tasks
+                if task.status in {"running", "blocked", "ready"}
+            ]
+            current.sort(key=lambda task: (task.status != "running", -task.priority, task.created_at))
+            completed = [task for task in agent_tasks if task.status == "done"]
+            completed.sort(key=lambda task: task.completed_at or task.created_at, reverse=True)
+            if counts.get("running"):
+                agent_status = "running"
+            elif counts.get("blocked"):
+                agent_status = "blocked"
+            elif counts.get("ready"):
+                agent_status = "ready"
+            else:
+                agent_status = "idle"
+            skills = _profile_skill_names(profile.path) if profile else []
+            agents.append({
+                "name": name,
+                "role": (profile.description if profile else "") or "",
+                "is_default": bool(profile and profile.is_default),
+                "model": (profile.model if profile else None) or "",
+                "provider": (profile.provider if profile else None) or "",
+                "skills": skills,
+                "skill_count": len(skills) if profile else 0,
+                "status": agent_status,
+                "status_counts": counts,
+                "current_tasks": [_task_dict(task) for task in current],
+                "completed_count": len(completed),
+                "recent_completed": [_task_dict(task) for task in completed[:5]],
+            })
+
+        activity = []
+        for row in conn.execute(
+            "SELECT e.id, e.kind, e.created_at, e.payload, "
+            "t.id AS task_id, t.title, t.assignee "
+            "FROM task_events e JOIN tasks t ON t.id = e.task_id "
+            "WHERE t.assignee IS NOT NULL "
+            "ORDER BY e.id DESC LIMIT 40"
+        ).fetchall():
+            try:
+                payload = json.loads(row["payload"]) if row["payload"] else None
+            except Exception:
+                payload = None
+            activity.append({
+                "id": row["id"],
+                "agent": row["assignee"],
+                "task_id": row["task_id"],
+                "title": row["title"],
+                "kind": row["kind"],
+                "payload": payload,
+                "created_at": row["created_at"],
+            })
+
+        return {
+            "agents": agents,
+            "summary": {
+                "total": len(agents),
+                "running": sum(1 for task in tasks if task.status == "running"),
+                "blocked": sum(1 for task in tasks if task.status == "blocked"),
+                "ready": sum(1 for task in tasks if task.status == "ready"),
+                "completed": sum(1 for task in tasks if task.status == "done"),
+            },
+            "activity": activity,
+        }
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
 # Worker log (read-only; file written by _default_spawn)
 # ---------------------------------------------------------------------------
 

@@ -462,6 +462,102 @@
   // Root page
   // -------------------------------------------------------------------------
 
+  const DASHBOARD_TABS = [
+    { id: "board", label: "Board" },
+    { id: "agents", label: "Agents" },
+  ];
+
+  function DashboardPage() {
+    const [tab, setTab] = useState("board");
+    return h("div", { className: "hermes-kanban hermes-kanban-dashboard" },
+      h("div", { className: "hermes-kanban-tabs" },
+        DASHBOARD_TABS.map(function (item) {
+          return h("button", {
+            key: item.id,
+            type: "button",
+            className: cn(
+              "hermes-kanban-tab",
+              tab === item.id ? "hermes-kanban-tab--active" : "",
+            ),
+            onClick: function () { setTab(item.id); },
+          }, item.label);
+        }),
+      ),
+      tab === "agents" ? h(AgentsPage, null) : h(KanbanPage, null),
+    );
+  }
+
+  function AgentsPage() {
+    const [data, setData] = useState(null);
+    const [error, setError] = useState(null);
+    const load = useCallback(function () {
+      return SDK.fetchJSON(`${API}/agents`)
+        .then(function (next) { setData(next); setError(null); })
+        .catch(function (err) { setError(String(err.message || err)); });
+    }, []);
+    useEffect(function () { load(); }, [load]);
+
+    if (!data) {
+      return h("div", { className: "hermes-kanban-agents-page" },
+        error || "Loading agents...");
+    }
+    const summary = data.summary || {};
+    return h("div", { className: "hermes-kanban-agents-page" },
+      h("div", { className: "hermes-kanban-agents-head" },
+        h("div", null,
+          h("h2", null, "Agent Operations"),
+          h("p", null, "Live workload and profile directory for Hermes agents."),
+        ),
+        h(Button, { size: "sm", onClick: load }, "Refresh"),
+      ),
+      error ? h("div", { className: "text-xs text-destructive" }, error) : null,
+      h("section", null,
+        h("h3", null, "Operations view"),
+        h("div", { className: "hermes-kanban-agent-summary" },
+          ["total", "running", "blocked", "ready", "completed"].map(function (key) {
+            return h("div", { key: key, className: "hermes-kanban-summary-card" },
+              h("span", null, key),
+              h("strong", null, String(summary[key] || 0)),
+            );
+          }),
+        ),
+        h("div", { className: "hermes-kanban-activity" },
+          (data.activity || []).slice(0, 12).map(function (item) {
+            return h("div", { key: item.id, className: "hermes-kanban-activity-row" },
+              h("strong", null, item.agent),
+              h("span", { className: "hermes-kanban-status-pill" }, item.kind),
+              h("span", null, item.title),
+            );
+          }),
+        ),
+      ),
+      h("section", null,
+        h("h3", null, "Directory view"),
+        h("div", { className: "hermes-kanban-agent-grid" },
+          (data.agents || []).map(function (agent) {
+            return h("article", { key: agent.name, className: "hermes-kanban-agent-card" },
+              h("div", { className: "hermes-kanban-agent-card-head" },
+                h("strong", null, agent.name),
+                h("span", {
+                  className: "hermes-kanban-status-pill hermes-kanban-status-pill--" + agent.status,
+                }, agent.status),
+              ),
+              h("p", null, agent.role || "No profile role configured."),
+              h("div", { className: "hermes-kanban-agent-meta" },
+                `${agent.skill_count || 0} skills · ${agent.completed_count || 0} completed`),
+              (agent.current_tasks || []).slice(0, 3).map(function (task) {
+                return h("div", { key: task.id, className: "hermes-kanban-agent-task" },
+                  h("span", { className: "hermes-kanban-status-pill" }, task.status),
+                  task.title,
+                );
+              }),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
   function KanbanPage() {
     const { t } = useI18n();
     const [board, setBoard] = useState(() => readSelectedBoard() || null);
@@ -3855,6 +3951,6 @@
   // -------------------------------------------------------------------------
 
   if (window.__HERMES_PLUGINS__ && typeof window.__HERMES_PLUGINS__.register === "function") {
-    window.__HERMES_PLUGINS__.register("kanban", KanbanPage);
+    window.__HERMES_PLUGINS__.register("kanban", DashboardPage);
   }
 })();
