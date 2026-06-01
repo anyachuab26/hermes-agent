@@ -6,7 +6,21 @@
  */
 
 .hermes-kanban {
+  --kelvin-dashboard-bg: #f7f8fb;
+  --kelvin-dashboard-card: #ffffff;
+  --kelvin-dashboard-border: #e4e7ec;
+  --kelvin-dashboard-text: #172033;
+  --kelvin-dashboard-muted: #667085;
+  --color-background: var(--kelvin-dashboard-bg);
+  --color-card: var(--kelvin-dashboard-card);
+  --color-border: var(--kelvin-dashboard-border);
+  --color-foreground: var(--kelvin-dashboard-text);
+  --color-muted-foreground: var(--kelvin-dashboard-muted);
   width: 100%;
+  padding: 1rem;
+  color: var(--kelvin-dashboard-text);
+  background: var(--kelvin-dashboard-bg);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
 /* ---- Code/pre reset (theme-immune default) --------------------------- *
@@ -63,14 +77,13 @@
 /* ---- Columns layout -------------------------------------------------- */
 
 .hermes-kanban-columns {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 0.75rem;
   align-items: start;
-  overflow-x: auto;
 }
 
 .hermes-kanban-column {
-  flex: 0 0 280px;
   display: flex;
   flex-direction: column;
   background: color-mix(in srgb, var(--color-card) 85%, transparent);
@@ -1537,3 +1550,131 @@
 .hermes-kanban-trash-label {
   font-weight: 500;
 }
+
+/* ---- Kelvin light dashboard + Agents tab ---------------------------- */
+
+.hermes-kanban-tabs {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+  padding: 0.25rem;
+  width: fit-content;
+  border: 1px solid var(--kelvin-dashboard-border);
+  border-radius: 0.65rem;
+  background: var(--kelvin-dashboard-card);
+}
+
+.hermes-kanban-tab {
+  padding: 0.45rem 0.8rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--kelvin-dashboard-muted);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.hermes-kanban-tab--active {
+  background: #eef4ff;
+  color: #3157a6;
+}
+
+.hermes-kanban-agents-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.hermes-kanban-agents-head,
+.hermes-kanban-agent-card-head,
+.hermes-kanban-activity-row,
+.hermes-kanban-agent-task {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.hermes-kanban-agents-head {
+  justify-content: space-between;
+}
+
+.hermes-kanban-agents-head h2,
+.hermes-kanban-agents-page h3,
+.hermes-kanban-agents-head p,
+.hermes-kanban-agent-card p {
+  margin: 0;
+}
+
+.hermes-kanban-agents-head p,
+.hermes-kanban-agent-card p,
+.hermes-kanban-agent-meta {
+  color: var(--kelvin-dashboard-muted);
+  font-size: 0.78rem;
+}
+
+.hermes-kanban-agent-summary,
+.hermes-kanban-agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+}
+
+.hermes-kanban-agent-grid {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.hermes-kanban-summary-card,
+.hermes-kanban-agent-card,
+.hermes-kanban-activity {
+  border: 1px solid var(--kelvin-dashboard-border);
+  border-radius: 0.65rem;
+  background: var(--kelvin-dashboard-card);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.hermes-kanban-summary-card,
+.hermes-kanban-agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.8rem;
+}
+
+.hermes-kanban-summary-card span {
+  color: var(--kelvin-dashboard-muted);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+
+.hermes-kanban-summary-card strong {
+  font-size: 1.45rem;
+}
+
+.hermes-kanban-activity {
+  margin-top: 0.75rem;
+}
+
+.hermes-kanban-activity-row {
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid var(--kelvin-dashboard-border);
+  font-size: 0.78rem;
+}
+
+.hermes-kanban-activity-row:last-child {
+  border-bottom: 0;
+}
+
+.hermes-kanban-status-pill {
+  display: inline-flex;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  background: #eef2f6;
+  color: #475467;
+  font-size: 0.65rem;
+  font-weight: 600;
+}
+
+.hermes-kanban-status-pill--running { background: #e8f7ef; color: #067647; }
+.hermes-kanban-status-pill--blocked { background: #fef0f0; color: #b42318; }
+.hermes-kanban-status-pill--ready { background: #fff6df; color: #946200; }
+.hermes-kanban-status-pill--idle { background: #f2f4f7; color: #667085; }
